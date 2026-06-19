@@ -1,0 +1,52 @@
+version: "3"
+
+dotenv:
+  - .env
+
+tasks:
+  setup:
+    desc: Install server and app dependencies.
+    cmds:
+      - cd server/agent && python -m venv .venv && . .venv/bin/activate && pip install -U pip && pip install -e ".[dev]"
+      - cd server/token_server && python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+      - cd app && npm install
+
+  server:up:
+    desc: Start LiveKit, token server, Qdrant, TTS services, and agent.
+    cmds:
+      - cd server && docker compose up -d --build
+
+  server:down:
+    desc: Stop local services.
+    cmds:
+      - cd server && docker compose down
+
+  server:logs:
+    desc: Follow server logs.
+    cmds:
+      - cd server && docker compose logs -f --tail=200
+
+  server:health:
+    desc: Check token server health.
+    cmds:
+      - curl -fsS ${PUBLIC_BASE_URL:-http://127.0.0.1:8787}/health | jq .
+
+  agent:test:
+    desc: Run pure Python agent tests.
+    cmds:
+      - cd server/agent && python -m pytest
+
+  app:start:
+    desc: Start Expo dev server.
+    cmds:
+      - cd app && npx expo start --dev-client
+
+  app:android:
+    desc: Build/run Android dev client.
+    cmds:
+      - cd app && npx expo run:android
+
+  wakeword:train:note:
+    desc: Print wake-word asset contract.
+    cmds:
+      - echo "Train livekit-wakeword for variants おいルナ / おいルナちゃん / ねえ、ルナ and copy ONNX files to app/assets/wakeword/"

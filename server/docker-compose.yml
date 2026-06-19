@@ -1,0 +1,57 @@
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --dev --bind 0.0.0.0
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-secret}"
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7880"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  token-server:
+    build:
+      context: ./token_server
+    env_file:
+      - ../.env.example
+      - path: ../.env
+        required: false
+    ports:
+      - "8787:8787"
+    depends_on:
+      - livekit
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+
+  voicevox:
+    image: voicevox/voicevox_engine:cpu-latest
+    profiles: ["local-tts"]
+    ports:
+      - "50021:50021"
+
+  agent:
+    build:
+      context: ./agent
+    env_file:
+      - ../.env.example
+      - path: ../.env
+        required: false
+    environment:
+      LIVEKIT_URL: "${LIVEKIT_URL:-ws://livekit:7880}"
+      QDRANT_URL: "${QDRANT_URL:-http://qdrant:6333}"
+      VOICEVOX_BASE_URL: "${VOICEVOX_BASE_URL:-http://voicevox:50021}"
+      COSYVOICE_BASE_URL: "${COSYVOICE_BASE_URL:-http://cosyvoice:50000}"
+    depends_on:
+      - livekit
+      - qdrant

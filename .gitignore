@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.expo/
+dist/
+build/
+coverage/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.log
+app/assets/wakeword/*.onnx
+app/assets/rive/*.riv
+server/data/
+server/.livekit/
