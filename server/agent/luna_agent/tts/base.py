@@ -33,3 +33,15 @@ def sentence_chunks(text: str, max_chars: int = 80) -> list[str]:
     if current.strip():
         chunks.append(current.strip())
     return chunks
+
+
+def drain_complete_sentences(text: str, max_chars: int = 80) -> tuple[list[str], str]:
+    chunks: list[str] = []
+    start = 0
+    for index, char in enumerate(text):
+        if char in "。！？!?\n" or index - start + 1 >= max_chars:
+            chunk = text[start : index + 1].strip()
+            if chunk:
+                chunks.append(chunk)
+            start = index + 1
+    return chunks, text[start:]

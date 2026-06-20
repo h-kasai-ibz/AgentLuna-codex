@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
@@ -36,23 +37,13 @@ class GeminiProvider(LLMProvider):
             "generationConfig": {"temperature": 0.7, "maxOutputTokens": 220},
         }
         async with httpx.AsyncClient(timeout=20.0) as client:
-            async with client.stream("POST", url, params={"key": self.api_key}, json=payload) as response:
+            async with client.stream("POST", url, params={"key": self.api_key, "alt": "sse"}, json=payload) as response:
                 response.raise_for_status()
-                buffer = ""
                 async for line in response.aiter_lines():
-                    if not line.strip() or line.strip() in {"[", "]"}:
+                    if not line.startswith("data: "):
                         continue
-                    buffer += line
-                    # Gemini REST streaming is JSON chunks in a JSON array. This lightweight
-                    # parser falls back to yielding complete text once the response closes.
-                if buffer:
-                    for marker in ('"text": "', '"text":"'):
-                        parts = buffer.split(marker)
-                        if len(parts) > 1:
-                            for part in parts[1:]:
-                                yield part.split('"', 1)[0].encode("utf-8").decode("unicode_escape")
-                            return
-                yield "<emotion:thinking> うまく応答を読み取れませんでした。もう一度お願いします。"
+                    for text in gemini_text_parts(json.loads(line[6:])):
+                        yield text
 
 
 class LocalOpenAIProvider(LLMProvider):
@@ -86,10 +77,21 @@ class LocalOpenAIProvider(LLMProvider):
                     data = line[6:]
                     if data == "[DONE]":
                         break
-                    if '"content"' in data:
-                        chunk = data.split('"content"', 1)[1].split(":", 1)[1].split('"', 2)[1]
-                        if chunk:
-                            yield chunk
+                    payload = json.loads(data)
+                    chunk = payload.get("choices", [{}])[0].get("delta", {}).get("content")
+                    if chunk:
+                        yield str(chunk)
+
+
+def gemini_text_parts(payload: dict) -> list[str]:
+    parts: list[str] = []
+    for candidate in payload.get("candidates", []):
+        content = candidate.get("content") or {}
+        for part in content.get("parts", []):
+            text = part.get("text")
+            if text:
+                parts.append(str(text))
+    return parts
 
 
 def build_llm_provider(settings: Settings) -> LLMProvider:

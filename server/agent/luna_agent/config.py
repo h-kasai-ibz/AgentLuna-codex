@@ -7,8 +7,18 @@ from pathlib import Path
 import yaml
 
 
-ROOT = Path(__file__).resolve().parents[3]
-PERSONA_PATH = ROOT / "persona" / "persona.yaml"
+def _persona_path() -> Path:
+    configured = os.getenv("LUNA_PERSONA_PATH")
+    if configured:
+        return Path(configured)
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "persona" / "persona.yaml"
+        if candidate.exists():
+            return candidate
+    return Path("/app/persona/persona.yaml")
+
+
+PERSONA_PATH = _persona_path()
 
 
 def _env(name: str, default: str = "") -> str:

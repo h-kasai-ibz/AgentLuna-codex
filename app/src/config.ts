@@ -13,6 +13,10 @@ export const config = {
   weatherLon: Number(value("EXPO_PUBLIC_WEATHER_LON", "139.6503")),
   wakeThreshold: Number(value("EXPO_PUBLIC_WAKE_THRESHOLD", "0.72")),
   wakeCooldownMs: Number(value("EXPO_PUBLIC_WAKE_COOLDOWN_MS", "2500")),
+  wakeModelBaseUrl: value(
+    "EXPO_PUBLIC_WAKEWORD_MODEL_BASE_URL",
+    `${value("EXPO_PUBLIC_TOKEN_SERVER_URL", "http://127.0.0.1:8787").replace(/\/$/, "")}/wakeword`
+  ),
   wakeWords: ["おいルナ", "おいルナちゃん", "ねえ、ルナ"]
 };
 

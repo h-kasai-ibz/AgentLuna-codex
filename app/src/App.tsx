@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import { useKeepAwake } from "expo-keep-awake";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { config, Emotion, WakeState } from "./config";
 import { LunaRoom } from "./livekit/LunaRoom";
@@ -16,6 +16,9 @@ export default function App() {
   const [emotion, setEmotion] = useState<Emotion>("neutral");
   const [lastTranscript, setLastTranscript] = useState("");
   const [lastEvent, setLastEvent] = useState("待機中");
+  const turnId = useRef<string | undefined>(undefined);
+  const turnStartedAt = useRef(0);
+  const wakeEngine = useRef<WakeWordEngine | undefined>(undefined);
   const room = useMemo(
     () =>
       new LunaRoom({
@@ -24,8 +27,15 @@ export default function App() {
         onState: (state, nextEmotion) => {
           setWakeState(state);
           if (nextEmotion) setEmotion(nextEmotion);
+          if (state === "idle") {
+            wakeEngine.current?.start().catch((error) => setLastEvent(`WakeWord再開失敗: ${String(error)}`));
+          }
         },
-        onEvent: setLastEvent
+        onEvent: setLastEvent,
+        onAudioStarted: (remoteTurnId, provider) => {
+          const elapsed = turnStartedAt.current ? Date.now() - turnStartedAt.current : 0;
+          setLastEvent(`${provider} 音声開始 ${elapsed}ms${remoteTurnId ? ` / ${remoteTurnId}` : ""}`);
+        }
       }),
     []
   );
@@ -33,25 +43,35 @@ export default function App() {
   const stt = useAndroidNativeSTT({
     onStart: () => {
       setWakeState("listening");
-      room.sendBargeIn().catch(() => undefined);
+      room.sendBargeIn(turnId.current).catch(() => undefined);
     },
     onFinal: async (text) => {
       setLastTranscript(text);
       setWakeState("thinking");
       await room.ensureConnected();
-      await room.sendTranscript(text);
+      await room.sendTranscript(text, turnId.current || createTurnId());
     },
     onError: (message) => {
       setLastEvent(message);
       setWakeState("idle");
+      wakeEngine.current?.start().catch(() => undefined);
     }
   });
 
   const startConversation = useCallback(async () => {
-    setWakeState("listening");
-    setEmotion("thinking");
-    await room.ensureConnected();
-    await stt.start();
+    try {
+      await wakeEngine.current?.stop();
+      turnId.current = createTurnId();
+      turnStartedAt.current = Date.now();
+      setWakeState("listening");
+      setEmotion("thinking");
+      await room.ensureConnected();
+      await stt.start();
+    } catch (error) {
+      setLastEvent(`会話開始エラー: ${String(error)}`);
+      setWakeState("idle");
+      await wakeEngine.current?.start().catch(() => undefined);
+    }
   }, [room, stt]);
 
   useEffect(() => {
@@ -59,14 +79,17 @@ export default function App() {
       threshold: config.wakeThreshold,
       cooldownMs: config.wakeCooldownMs,
       wakeWords: config.wakeWords,
+      modelBaseUrl: config.wakeModelBaseUrl,
       onWake: () => {
         setLastEvent("ウェイクワード検知");
         startConversation().catch((error) => setLastEvent(String(error)));
       },
       onStatus: setLastEvent
     });
+    wakeEngine.current = engine;
     engine.start().catch((error) => setLastEvent(`WakeWord未起動: ${String(error)}`));
     return () => {
+      wakeEngine.current = undefined;
       engine.stop().catch(() => undefined);
       room.disconnect().catch(() => undefined);
     };
@@ -99,6 +122,10 @@ export default function App() {
       </View>
     </SafeAreaView>
   );
+}
+
+function createTurnId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`;
 }
 
 function labelForState(state: WakeState, emotion: Emotion) {

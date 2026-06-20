@@ -46,7 +46,12 @@ tasks:
     cmds:
       - cd app && npx expo run:android
 
-  wakeword:train:note:
-    desc: Print wake-word asset contract.
+  wakeword:train:
+    desc: Train and install the Japanese Luna wake-word models.
     cmds:
-      - echo "Train livekit-wakeword for variants おいルナ / おいルナちゃん / ねえ、ルナ and copy ONNX files to app/assets/wakeword/"
+      - ./scripts/train_wakeword.sh
+
+  tailnet:check:
+    desc: Verify token, wake-word model, and LiveKit reachability.
+    cmds:
+      - ./scripts/check_tailnet.sh

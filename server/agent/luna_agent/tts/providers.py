@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
 
@@ -48,13 +49,41 @@ class CosyVoiceTTS(TTSProvider):
     def __init__(self) -> None:
         self.base_url = os.getenv("COSYVOICE_BASE_URL", "http://127.0.0.1:50000").rstrip("/")
         self.voice = os.getenv("COSYVOICE_VOICE", "")
+        self.api_key = os.getenv("DASHSCOPE_API_KEY", "")
+        self.model = os.getenv("COSYVOICE_MODEL", "cosyvoice-v3-plus")
+        self.websocket_url = os.getenv(
+            "DASHSCOPE_WEBSOCKET_URL",
+            "wss://dashscope-intl.aliyuncs.com/api-ws/v1/inference",
+        )
 
     async def synthesize(self, text: str) -> AsyncIterator[AudioChunk]:
+        if self.api_key:
+            if not self.voice:
+                raise RuntimeError("COSYVOICE_VOICE is not set")
+            audio = await asyncio.to_thread(self._synthesize_dashscope, text)
+            yield AudioChunk(audio, "audio/wav", 24000, self.name)
+            return
         payload = {"text": text, "voice": self.voice, "stream": False}
         async with httpx.AsyncClient(timeout=20.0) as client:
             response = await client.post(f"{self.base_url}/tts", json=payload)
             response.raise_for_status()
             yield AudioChunk(response.content, "audio/wav", 24000, self.name)
+
+    def _synthesize_dashscope(self, text: str) -> bytes:
+        import dashscope
+        from dashscope.audio.tts_v2 import AudioFormat, SpeechSynthesizer
+
+        dashscope.api_key = self.api_key
+        dashscope.base_websocket_api_url = self.websocket_url
+        synthesizer = SpeechSynthesizer(
+            model=self.model,
+            voice=self.voice,
+            format=AudioFormat.WAV_24000HZ_MONO_16BIT,
+        )
+        audio = synthesizer.call(text)
+        if not audio:
+            raise RuntimeError("CosyVoice returned no audio")
+        return audio
 
 
 class VoiceVoxTTS(TTSProvider):
@@ -82,13 +111,11 @@ class ElevenLabsTTS(TTSProvider):
         voice_id = os.getenv("ELEVENLABS_VOICE_ID", "")
         if not api_key or not voice_id:
             raise RuntimeError("ELEVENLABS_API_KEY or ELEVENLABS_VOICE_ID is not set")
-        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/stream"
+        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
         async with httpx.AsyncClient(timeout=20.0) as client:
-            async with client.stream("POST", url, headers={"xi-api-key": api_key}, json={"text": text}) as response:
-                response.raise_for_status()
-                async for chunk in response.aiter_bytes():
-                    if chunk:
-                        yield AudioChunk(chunk, "audio/mpeg", 44100, self.name)
+            response = await client.post(url, headers={"xi-api-key": api_key}, json={"text": text})
+            response.raise_for_status()
+            yield AudioChunk(response.content, "audio/mpeg", 44100, self.name)
 
 
 class CartesiaTTS(TTSProvider):
@@ -116,15 +143,19 @@ class TTSChain(TTSProvider):
 
     def __init__(self, providers: list[TTSProvider]) -> None:
         self.providers = providers
+        self.failed_providers: set[str] = set()
 
     async def synthesize(self, text: str) -> AsyncIterator[AudioChunk]:
         errors: list[str] = []
         for provider in self.providers:
+            if provider.name in self.failed_providers:
+                continue
             try:
                 async for chunk in provider.synthesize(text):
                     yield chunk
                 return
             except Exception as exc:
+                self.failed_providers.add(provider.name)
                 errors.append(f"{provider.name}: {exc}")
                 continue
         raise RuntimeError("; ".join(errors) or "No TTS providers configured")
