@@ -1,0 +1,11 @@
+.git/
+.env
+.env.*
+.wakeword-venv/
+app/
+server/data/
+server/tests/
+wakeword/data/
+wakeword/output/
+**/__pycache__/
+**/*.pyc

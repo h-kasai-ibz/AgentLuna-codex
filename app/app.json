@@ -7,7 +7,8 @@
     "userInterfaceStyle": "dark",
     "plugins": [
       "@livekit/react-native-expo-plugin",
-      "@config-plugins/react-native-webrtc"
+      "@config-plugins/react-native-webrtc",
+      "expo-speech-recognition"
     ],
     "android": {
       "package": "app.luna.companion",

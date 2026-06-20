@@ -6,6 +6,8 @@ LIVEKIT_HOST="${LIVEKIT_HOST:-127.0.0.1}"
 LIVEKIT_PORT="${LIVEKIT_PORT:-7880}"
 
 curl -fsS "$BASE_URL/health"
+curl -fsS -o /dev/null "$BASE_URL/wakeword/luna_ja.onnx"
+echo "wake-word model ok: $BASE_URL/wakeword/luna_ja.onnx"
 python - <<PY
 import socket
 host = "$LIVEKIT_HOST"

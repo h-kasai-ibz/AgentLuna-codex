@@ -1,16 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "Train wake-word models with livekit-wakeword/openWakeWord tooling."
-echo "Target variants:"
-echo "  - おいルナ"
-echo "  - おいルナちゃん"
-echo "  - ねえ、ルナ"
-echo
-echo "Expected output files:"
-echo "  app/assets/wakeword/melspectrogram.onnx"
-echo "  app/assets/wakeword/embedding_model.onnx"
-echo "  app/assets/wakeword/classifier.onnx"
-echo
-echo "This script is a placeholder because final training depends on the selected"
-echo "Japanese synthetic voice corpus and negative-noise dataset."
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONFIG="${1:-$ROOT/wakeword/luna-ja.yaml}"
+VENV="${WAKEWORD_VENV:-$ROOT/.wakeword-venv}"
+OUTPUT="$ROOT/wakeword/output/luna_ja/luna_ja.onnx"
+DEST="$ROOT/server/data/wakeword"
+
+cd "$ROOT"
+python3 -m venv "$VENV"
+"$VENV/bin/pip" install --upgrade pip
+"$VENV/bin/pip" install 'livekit-wakeword[train,eval,export,voxcpm]'
+"$VENV/bin/livekit-wakeword" setup --config "$CONFIG"
+"$VENV/bin/livekit-wakeword" run "$CONFIG"
+
+mkdir -p "$DEST"
+cp "$OUTPUT" "$DEST/luna_ja.onnx"
+"$VENV/bin/python" - "$DEST" <<'PY'
+from importlib.resources import files
+from pathlib import Path
+import shutil
+import sys
+
+destination = Path(sys.argv[1])
+resources = files("livekit.wakeword.resources")
+for name in ("melspectrogram.onnx", "embedding_model.onnx"):
+    shutil.copyfile(resources.joinpath(name), destination / name)
+PY
+
+echo "Wake-word models installed in $DEST"

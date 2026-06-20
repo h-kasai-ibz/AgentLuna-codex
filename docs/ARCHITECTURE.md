@@ -75,17 +75,16 @@ sequenceDiagram
 - Audio recognition is performed on Android. The server receives text and returns
   streamed speech through LiveKit-compatible agent code.
 
-### Optional Home-Lab Pipeline
+### Reserved Home-Lab Pipeline
 
-- `STT_MODE=whisper_openai`
-- The agent consumes microphone audio and calls a local OpenAI-compatible Whisper
-  endpoint.
+- `STT_MODE=whisper_openai` is reserved for a future A/B test. It is not loaded
+  in the lightweight Android-native deployment.
 
-### Optional Realtime
+### Reserved Realtime Mode
 
-- `AGENT_MODE=realtime`
-- Gemini Live replaces STT/LLM/TTS. This may lower latency but sends live audio to
-  Google and changes billing/privacy assumptions.
+- `AGENT_MODE=realtime` is reserved for future Gemini Live integration. It is not
+  enabled because the selected default keeps STT on Android and uses the existing
+  provider fallback chain.
 
 ## Latency Instrumentation
 
@@ -105,12 +104,14 @@ The agent records:
 - `first_audio_out_ms`
 - selected providers and fallback events
 
-## Wake Word Assets
+## Wake Word Models
 
-Expected files:
+The training task installs these files on the token server:
 
-- `app/assets/wakeword/melspectrogram.onnx`
-- `app/assets/wakeword/embedding_model.onnx`
-- `app/assets/wakeword/classifier.onnx`
+- `server/data/wakeword/melspectrogram.onnx`
+- `server/data/wakeword/embedding_model.onnx`
+- `server/data/wakeword/luna_ja.onnx`
 
-The app can run in manual trigger mode until these files are trained and copied.
+The app downloads them from `/wakeword/` into its private cache once, then runs
+the three-stage 32,000-sample ONNX pipeline without network access. Manual
+trigger remains available when models have not yet been trained.

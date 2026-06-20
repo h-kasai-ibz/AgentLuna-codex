@@ -8,10 +8,14 @@ build/
 coverage/
 __pycache__/
 *.pyc
+*.egg-info/
 .pytest_cache/
 .venv/
+.wakeword-venv/
 *.log
 app/assets/wakeword/*.onnx
 app/assets/rive/*.riv
 server/data/
 server/.livekit/
+wakeword/data/
+wakeword/output/

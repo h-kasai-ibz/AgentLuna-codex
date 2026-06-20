@@ -1,0 +1,54 @@
+model_name: luna_ja
+target_phrases:
+  - "おいルナ"
+  - "おいルナちゃん"
+  - "ねえ、ルナ"
+
+tts_backend: voxcpm
+voxcpm_tts:
+  voice_design_prompts:
+    - "A young Japanese woman with a clear, calm voice and natural speaking pace"
+    - "A middle-aged Japanese man with a warm voice and measured speaking pace"
+    - "A Japanese teenager with a bright voice speaking casually"
+  cfg_values: [2.0, 2.5]
+  inference_timesteps_list: [10, 15]
+
+n_samples: 10000
+n_samples_val: 1500
+n_background_samples: 15000
+n_background_samples_val: 2000
+tts_batch_size: 8
+
+custom_negative_phrases:
+  - "ルナ"
+  - "ルナちゃん"
+  - "ねえ"
+  - "おい"
+  - "おいルナさん"
+  - "ねえ、ルカ"
+  - "ねえ、ルナちゃん"
+
+data_dir: ./wakeword/data
+output_dir: ./wakeword/output
+
+augmentation:
+  clip_duration: 2.0
+  batch_size: 32
+  rounds: 5
+  background_paths: [./wakeword/data/backgrounds]
+  rir_paths: [./wakeword/data/rirs]
+
+model:
+  model_type: conv_attention
+  model_size: small
+
+steps: 50000
+learning_rate: 0.001
+max_negative_weight: 1000
+target_fp_per_hour: 0.2
+
+batch_n_per_class:
+  positive: 50
+  adversarial_negative: 50
+  ACAV100M_sample: 1024
+  background_noise: 50

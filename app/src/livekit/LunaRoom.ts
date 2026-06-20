@@ -1,5 +1,5 @@
 import { AudioSession } from "@livekit/react-native";
-import { DataPacket_Kind, Room, RoomEvent } from "livekit-client";
+import { Room, RoomEvent } from "livekit-client";
 import { Emotion, WakeState } from "../config";
 
 type LunaRoomOptions = {
@@ -7,6 +7,7 @@ type LunaRoomOptions = {
   livekitUrl: string;
   onState: (state: WakeState, emotion?: Emotion) => void;
   onEvent: (message: string) => void;
+  onAudioStarted: (turnId: string | undefined, provider: string) => void;
 };
 
 type TokenResponse = {
@@ -18,39 +19,52 @@ type TokenResponse = {
 
 export class LunaRoom {
   private room?: Room;
-  private token?: TokenResponse;
+  private connecting?: Promise<void>;
 
   constructor(private readonly options: LunaRoomOptions) {}
 
   async ensureConnected() {
     if (this.room?.state === "connected") return;
+    if (this.connecting) return this.connecting;
+    this.connecting = this.connect();
+    try {
+      await this.connecting;
+    } finally {
+      this.connecting = undefined;
+    }
+  }
+
+  private async connect() {
     await AudioSession.startAudioSession();
     const token = await this.fetchToken();
-    this.token = token;
     const room = new Room({
       adaptiveStream: false,
       dynacast: false
     });
     room.on(RoomEvent.DataReceived, (payload) => this.handleData(payload));
-    room.on(RoomEvent.Disconnected, () => this.options.onEvent("LiveKit disconnected"));
+    room.on(RoomEvent.Disconnected, () => {
+      if (this.room === room) this.room = undefined;
+      this.options.onEvent("LiveKit disconnected");
+    });
     await room.connect(token.url || this.options.livekitUrl, token.token);
     this.room = room;
     this.options.onEvent(`LiveKit connected: ${token.room}`);
   }
 
-  async sendTranscript(text: string) {
+  async sendTranscript(text: string, turnId: string) {
     await this.ensureConnected();
     await this.publish({
       type: "user_transcript",
       text,
+      turnId,
       source: "android_native_stt",
       createdAt: Date.now()
     });
   }
 
-  async sendBargeIn() {
+  async sendBargeIn(turnId?: string) {
     if (!this.room || this.room.state !== "connected") return;
-    await this.publish({ type: "barge_in", createdAt: Date.now() }, false);
+    await this.publish({ type: "barge_in", turnId, createdAt: Date.now() }, false);
   }
 
   async disconnect() {
@@ -85,9 +99,13 @@ export class LunaRoom {
         this.options.onState(data.wakeState as WakeState, data.emotion as Emotion);
         this.options.onEvent(`state: ${data.wakeState}/${data.emotion}`);
       }
-      if (data.type === "luna_audio_chunk") {
+      if (data.type === "luna_audio_started") {
         this.options.onState("speaking");
-        this.options.onEvent(`audio: ${data.provider} ${data.bytes} bytes`);
+        this.options.onAudioStarted(data.turnId, String(data.provider || "unknown"));
+      }
+      if (data.type === "luna_error") {
+        this.options.onState("idle", "concerned");
+        this.options.onEvent(`agent error: ${String(data.message || "unknown")}`);
       }
     } catch (error) {
       this.options.onEvent(`data parse error: ${String(error)}`);

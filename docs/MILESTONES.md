@@ -29,9 +29,7 @@ Status: docker-compose and health endpoints created; Tailnet test pending.
 ## Phase 2 - Agent Pipeline
 
 Acceptance:
-- Agent supports `AGENT_MODE=pipeline` and `AGENT_MODE=realtime`.
-- Pipeline mode supports `STT_MODE=android_native` text ingress and optional
-  `STT_MODE=whisper_openai`.
+- Agent supports `AGENT_MODE=pipeline` with `STT_MODE=android_native` text ingress.
 - LLM provider can switch between Gemini and local OpenAI-compatible endpoint.
 - TTS provider can switch among FishAudio, CosyVoice, VOICEVOX, ElevenLabs, and
   Cartesia through one adapter interface.
@@ -41,7 +39,10 @@ Falsification:
 - First audio out exceeds 1.2 s after trying FishAudio/CosyVoice and prompt
   shortening; switch to `AGENT_MODE=realtime` or local LLM for the next trial.
 
-Status: provider abstractions and agent skeleton created; live audio test pending.
+Status: text ingress, Gemini SSE, provider fallback, PCM decode, LiveKit audio
+track, sentence streaming, metrics, and barge-in are implemented; live service
+latency test is pending. `realtime` and server Whisper remain optional future
+modes and are not part of the lightweight default path.
 
 ## Phase 3 - Memory
 
@@ -80,7 +81,9 @@ Falsification:
 - False positives exceed threshold after score/cooldown tuning; train more
   Japanese negatives or add a second verifier.
 
-Status: ONNX runtime wrapper and asset contract created; model training pending.
+Status: official Japanese VoxCPM training config, model distribution endpoint,
+Android cache, and full mel/embedding/classifier ONNX inference are implemented;
+GPU training and false-positive trial are pending.
 
 ## Phase 6 - Kiosk And E2E
 
@@ -95,4 +98,5 @@ Falsification:
 - Android OEM background restrictions stop audio capture; move to a native
   foreground service module and device-owner Lock Task provisioning.
 
-Status: keep-awake and provisioning notes created; physical test pending.
+Status: keep-awake, microphone handoff, reconnect-safe state, and barge-in code
+are implemented; device-owner provisioning and physical latency test are pending.
